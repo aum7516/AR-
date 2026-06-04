@@ -1,0 +1,488 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>AR Viewer</title>
+  <script type="module" src="https://unpkg.com/@google/model-viewer/dist/model-viewer.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Sans:wght@300;400;500&display=swap');
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #0a0a0f;
+      --surface: #13131a;
+      --card: #1a1a24;
+      --border: rgba(255,255,255,0.08);
+      --accent: #7c6dfa;
+      --accent2: #4af0c8;
+      --text: #f0eeff;
+      --muted: rgba(240,238,255,0.45);
+      --danger: #ff5f6d;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'DM Sans', sans-serif;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    /* Background grid */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background-image:
+        linear-gradient(rgba(124,109,250,0.04) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(124,109,250,0.04) 1px, transparent 1px);
+      background-size: 40px 40px;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    .glow {
+      position: fixed;
+      width: 400px; height: 400px;
+      border-radius: 50%;
+      filter: blur(120px);
+      pointer-events: none;
+      z-index: 0;
+    }
+    .glow-1 { top: -100px; left: -100px; background: rgba(124,109,250,0.15); }
+    .glow-2 { bottom: -100px; right: -100px; background: rgba(74,240,200,0.1); }
+
+    .wrap {
+      position: relative;
+      z-index: 1;
+      max-width: 480px;
+      margin: 0 auto;
+      padding: 24px 20px 40px;
+    }
+
+    /* Header */
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 32px;
+    }
+    .logo {
+      display: flex; align-items: center; gap: 10px;
+    }
+    .logo-icon {
+      width: 38px; height: 38px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, var(--accent), var(--accent2));
+      display: flex; align-items: center; justify-content: center;
+    }
+    .logo-icon svg { width: 22px; height: 22px; fill: #fff; }
+    .logo-text {
+      font-family: 'Syne', sans-serif;
+      font-size: 18px; font-weight: 700;
+      letter-spacing: -0.3px;
+    }
+    .logo-text span { color: var(--accent); }
+    .badge {
+      font-size: 11px; font-weight: 500;
+      background: rgba(124,109,250,0.15);
+      color: var(--accent);
+      border: 1px solid rgba(124,109,250,0.3);
+      padding: 4px 10px;
+      border-radius: 20px;
+      letter-spacing: 0.5px;
+    }
+
+    /* Upload zone */
+    .upload-zone {
+      border: 1.5px dashed rgba(124,109,250,0.4);
+      border-radius: 18px;
+      background: rgba(124,109,250,0.04);
+      padding: 36px 24px;
+      text-align: center;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      position: relative;
+      overflow: hidden;
+      margin-bottom: 20px;
+    }
+    .upload-zone:hover, .upload-zone.drag {
+      border-color: var(--accent);
+      background: rgba(124,109,250,0.09);
+    }
+    .upload-zone input[type=file] {
+      position: absolute; inset: 0;
+      opacity: 0; cursor: pointer; width: 100%; height: 100%;
+    }
+    .upload-icon {
+      width: 56px; height: 56px;
+      border-radius: 16px;
+      background: rgba(124,109,250,0.12);
+      display: flex; align-items: center; justify-content: center;
+      margin: 0 auto 14px;
+    }
+    .upload-icon svg { width: 28px; height: 28px; stroke: var(--accent); fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+    .upload-title { font-family: 'Syne', sans-serif; font-size: 17px; font-weight: 600; margin-bottom: 6px; }
+    .upload-sub { font-size: 13px; color: var(--muted); line-height: 1.5; }
+    .format-pills {
+      display: flex; gap: 8px; justify-content: center; flex-wrap: wrap;
+      margin-top: 16px;
+    }
+    .pill {
+      font-size: 11px; font-weight: 500;
+      background: rgba(74,240,200,0.08);
+      color: var(--accent2);
+      border: 1px solid rgba(74,240,200,0.2);
+      padding: 4px 10px; border-radius: 20px;
+      letter-spacing: 0.4px;
+    }
+
+    /* Model viewer container */
+    #viewer-section { display: none; }
+
+    .model-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      overflow: hidden;
+      margin-bottom: 16px;
+    }
+
+    model-viewer {
+      width: 100%;
+      height: 340px;
+      background: var(--surface);
+      --poster-color: transparent;
+    }
+
+    .model-info {
+      padding: 16px 18px;
+      display: flex; align-items: center; justify-content: space-between;
+      border-top: 1px solid var(--border);
+    }
+    .model-name {
+      font-family: 'Syne', sans-serif;
+      font-size: 14px; font-weight: 600;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+      max-width: 200px;
+    }
+    .model-size { font-size: 12px; color: var(--muted); margin-top: 2px; }
+
+    /* Buttons */
+    .btn-row {
+      display: flex; gap: 10px;
+      margin-bottom: 14px;
+    }
+    .btn {
+      flex: 1;
+      border: none; cursor: pointer;
+      font-family: 'DM Sans', sans-serif;
+      font-size: 14px; font-weight: 500;
+      border-radius: 12px;
+      padding: 13px 16px;
+      transition: all 0.15s ease;
+      display: flex; align-items: center; justify-content: center; gap: 8px;
+    }
+    .btn svg { width: 18px; height: 18px; flex-shrink: 0; }
+    .btn-ar {
+      background: linear-gradient(135deg, var(--accent), #5b4fd4);
+      color: #fff;
+      font-weight: 600;
+      font-size: 15px;
+    }
+    .btn-ar:hover { filter: brightness(1.1); transform: translateY(-1px); }
+    .btn-ar:active { transform: scale(0.98); }
+    .btn-secondary {
+      background: var(--card);
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+    .btn-secondary:hover { border-color: rgba(255,255,255,0.2); }
+    .btn-secondary:active { transform: scale(0.97); }
+
+    .btn-upload-new {
+      width: 100%;
+      background: transparent;
+      border: 1px dashed rgba(124,109,250,0.4);
+      color: var(--accent);
+      border-radius: 12px;
+      padding: 12px;
+      cursor: pointer;
+      font-family: 'DM Sans', sans-serif;
+      font-size: 13px;
+      font-weight: 500;
+      transition: all 0.2s ease;
+      display: flex; align-items: center; justify-content: center; gap: 6px;
+    }
+    .btn-upload-new:hover { background: rgba(124,109,250,0.08); border-style: solid; }
+
+    /* Tips */
+    .tips {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 16px 18px;
+      margin-top: 20px;
+    }
+    .tips-title {
+      font-size: 12px; font-weight: 600;
+      color: var(--muted);
+      text-transform: uppercase; letter-spacing: 1px;
+      margin-bottom: 12px;
+    }
+    .tip { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 10px; }
+    .tip:last-child { margin-bottom: 0; }
+    .tip-dot {
+      width: 6px; height: 6px;
+      border-radius: 50%;
+      background: var(--accent2);
+      flex-shrink: 0;
+      margin-top: 7px;
+    }
+    .tip-text { font-size: 13px; color: var(--muted); line-height: 1.5; }
+    .tip-text strong { color: var(--text); font-weight: 500; }
+
+    /* AR not supported message */
+    #ar-not-supported {
+      display: none;
+      background: rgba(255,95,109,0.08);
+      border: 1px solid rgba(255,95,109,0.2);
+      border-radius: 12px;
+      padding: 12px 16px;
+      font-size: 13px;
+      color: var(--danger);
+      text-align: center;
+      margin-bottom: 10px;
+    }
+
+    /* Loading */
+    .loading-bar {
+      height: 3px;
+      background: linear-gradient(90deg, var(--accent), var(--accent2));
+      border-radius: 3px;
+      width: 0%;
+      transition: width 0.3s ease;
+      margin-bottom: 16px;
+      display: none;
+    }
+  </style>
+</head>
+<body>
+
+<div class="glow glow-1"></div>
+<div class="glow glow-2"></div>
+
+<div class="wrap">
+
+  <header>
+    <div class="logo">
+      <div class="logo-icon">
+        <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+          <path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/>
+        </svg>
+      </div>
+      <span class="logo-text">AR<span>Space</span></span>
+    </div>
+    <span class="badge">BETA</span>
+  </header>
+
+  <!-- Upload zone (shown by default) -->
+  <div id="upload-section">
+    <div class="upload-zone" id="dropZone">
+      <input type="file" id="fileInput" accept=".glb,.gltf" />
+      <div class="upload-icon">
+        <svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+      </div>
+      <div class="upload-title">Drop your 3D model here</div>
+      <div class="upload-sub">Tap to select a file from your device</div>
+      <div class="format-pills">
+        <span class="pill">.GLB</span>
+        <span class="pill">.GLTF</span>
+      </div>
+    </div>
+
+    <div class="tips">
+      <div class="tips-title">How it works</div>
+      <div class="tip"><div class="tip-dot"></div><div class="tip-text"><strong>Upload</strong> your .glb or .gltf file from your phone storage</div></div>
+      <div class="tip"><div class="tip-dot"></div><div class="tip-text"><strong>Preview</strong> the 3D model — rotate, pinch to zoom</div></div>
+      <div class="tip"><div class="tip-dot"></div><div class="tip-text"><strong>Tap "Launch AR"</strong> to place the model in your real environment using ARCore</div></div>
+      <div class="tip"><div class="tip-dot"></div><div class="tip-text">Requires <strong>ARCore-supported Android</strong> device (most modern Androids work)</div></div>
+    </div>
+  </div>
+
+  <!-- Viewer section (shown after upload) -->
+  <div id="viewer-section">
+    <div class="loading-bar" id="loadingBar"></div>
+
+    <div class="model-card">
+      <model-viewer
+        id="modelViewer"
+        camera-controls
+        touch-action="pan-y"
+        auto-rotate
+        ar
+        ar-modes="scene-viewer quick-look webxr"
+        ar-scale="auto"
+        shadow-intensity="1"
+        exposure="1"
+        environment-image="neutral"
+        loading="eager"
+      >
+        <button slot="ar-button" id="arBtn" class="btn btn-ar" style="position:absolute;bottom:16px;left:50%;transform:translateX(-50%);min-width:180px;display:none;">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7l9-4 9 4v10l-9 4-9-4V7z"/><polyline points="3 7 12 11 21 7"/><line x1="12" y1="11" x2="12" y2="21"/></svg>
+          Launch AR
+        </button>
+      </model-viewer>
+
+      <div class="model-info">
+        <div>
+          <div class="model-name" id="modelName">model.glb</div>
+          <div class="model-size" id="modelSizeText"></div>
+        </div>
+        <div style="display:flex;gap:6px;">
+          <button class="btn btn-secondary" onclick="resetView()" title="Reset camera" style="flex:0;padding:10px 12px;">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:16px;height:16px"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 .49-4.98"/></svg>
+          </button>
+          <button class="btn btn-secondary" onclick="toggleAutoRotate()" id="rotateBtn" title="Toggle rotation" style="flex:0;padding:10px 12px;">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:16px;height:16px"><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"/></svg>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div id="ar-not-supported">
+      AR not available on this device/browser. Try Chrome on an ARCore-compatible Android phone.
+    </div>
+
+    <div class="btn-row">
+      <button class="btn btn-ar" id="launchArBtn" onclick="launchAR()">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7l9-4 9 4v10l-9 4-9-4V7z"/><polyline points="3 7 12 11 21 7"/><line x1="12" y1="11" x2="12" y2="21"/></svg>
+        Launch AR
+      </button>
+      <button class="btn btn-secondary" onclick="downloadModel()" style="flex:0;padding:13px 16px;" title="Save model">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+      </button>
+    </div>
+
+    <button class="btn-upload-new" onclick="uploadNew()">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="width:16px;height:16px"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+      Load another model
+    </button>
+  </div>
+
+</div>
+
+<script>
+  const fileInput = document.getElementById('fileInput');
+  const dropZone = document.getElementById('dropZone');
+  const uploadSection = document.getElementById('upload-section');
+  const viewerSection = document.getElementById('viewer-section');
+  const modelViewer = document.getElementById('modelViewer');
+  const modelName = document.getElementById('modelName');
+  const modelSizeText = document.getElementById('modelSizeText');
+  const loadingBar = document.getElementById('loadingBar');
+  const arNotSupported = document.getElementById('ar-not-supported');
+  const launchArBtn = document.getElementById('launchArBtn');
+
+  let currentObjectURL = null;
+  let isAutoRotating = true;
+  let currentFile = null;
+
+  fileInput.addEventListener('change', e => {
+    if (e.target.files[0]) handleFile(e.target.files[0]);
+  });
+
+  dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('drag'); });
+  dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drag'));
+  dropZone.addEventListener('drop', e => {
+    e.preventDefault(); dropZone.classList.remove('drag');
+    if (e.dataTransfer.files[0]) handleFile(e.dataTransfer.files[0]);
+  });
+
+  function handleFile(file) {
+    if (!file.name.match(/\.(glb|gltf)$/i)) {
+      alert('Please upload a .glb or .gltf file');
+      return;
+    }
+    currentFile = file;
+    if (currentObjectURL) URL.revokeObjectURL(currentObjectURL);
+    currentObjectURL = URL.createObjectURL(file);
+
+    modelName.textContent = file.name;
+    modelSizeText.textContent = formatBytes(file.size);
+
+    loadingBar.style.display = 'block';
+    loadingBar.style.width = '30%';
+
+    uploadSection.style.display = 'none';
+    viewerSection.style.display = 'block';
+
+    modelViewer.src = currentObjectURL;
+
+    modelViewer.addEventListener('load', () => {
+      loadingBar.style.width = '100%';
+      setTimeout(() => { loadingBar.style.display = 'none'; loadingBar.style.width = '0%'; }, 400);
+      checkARSupport();
+    }, { once: true });
+  }
+
+  function checkARSupport() {
+    const isAR = modelViewer.canActivateAR;
+    if (!isAR) {
+      arNotSupported.style.display = 'block';
+      launchArBtn.style.opacity = '0.4';
+      launchArBtn.style.cursor = 'not-allowed';
+    } else {
+      arNotSupported.style.display = 'none';
+      launchArBtn.style.opacity = '1';
+      launchArBtn.style.cursor = 'pointer';
+    }
+  }
+
+  function launchAR() {
+    if (modelViewer.canActivateAR) {
+      modelViewer.activateAR();
+    } else {
+      arNotSupported.style.display = 'block';
+    }
+  }
+
+  function resetView() {
+    modelViewer.cameraOrbit = 'auto auto auto';
+    modelViewer.fieldOfView = 'auto';
+  }
+
+  function toggleAutoRotate() {
+    isAutoRotating = !isAutoRotating;
+    modelViewer.autoRotate = isAutoRotating;
+    const btn = document.getElementById('rotateBtn');
+    btn.style.borderColor = isAutoRotating ? 'rgba(124,109,250,0.5)' : 'rgba(255,255,255,0.08)';
+    btn.style.color = isAutoRotating ? 'var(--accent)' : 'var(--text)';
+  }
+
+  function downloadModel() {
+    if (!currentFile) return;
+    const a = document.createElement('a');
+    a.href = currentObjectURL;
+    a.download = currentFile.name;
+    a.click();
+  }
+
+  function uploadNew() {
+    viewerSection.style.display = 'none';
+    uploadSection.style.display = 'block';
+    fileInput.value = '';
+    modelViewer.src = '';
+    arNotSupported.style.display = 'none';
+  }
+
+  function formatBytes(b) {
+    if (b < 1024) return b + ' B';
+    if (b < 1024 * 1024) return (b / 1024).toFixed(1) + ' KB';
+    return (b / (1024 * 1024)).toFixed(2) + ' MB';
+  }
+</script>
+</body>
+</html>
